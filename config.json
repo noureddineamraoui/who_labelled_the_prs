@@ -1,0 +1,12 @@
+{
+  "hf_repo": "hao-li/AIDev",
+  "hf_revision": "v3",
+  "min_stars": 500,
+  "seed": 20270103,
+  "calibration_per_stratum": 4,
+  "pilot_per_stratum": 50,
+  "reserve_per_stratum": 40,
+  "core_types": ["feat", "fix", "docs"],
+  "min_disagreement": 0.05,
+  "min_kappa": 0.60
+}

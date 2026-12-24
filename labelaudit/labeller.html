@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pull request labelling</title>
+<style>
+:root{--bg:#f6f7f8;--card:#fff;--ink:#1c2126;--mute:#5b6570;--line:#d9dee3;--acc:#1f5fa8;--add:#e3f4e6;--del:#fbe6e4}
+@media(prefers-color-scheme:dark){:root{--bg:#15181b;--card:#1e2226;--ink:#e6e9ec;--mute:#9aa4ae;--line:#343a41;--acc:#7db2ee;--add:#1c3a24;--del:#45221f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--card);border-bottom:1px solid var(--line);padding:8px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header b{margin-right:auto}main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding:16px;max-width:1500px;margin:auto}
+section,aside{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
+aside{position:sticky;top:64px;align-self:start;max-height:calc(100vh - 80px);overflow:auto}
+h1{font-size:19px;margin:0 0 8px;overflow-wrap:anywhere}h2{font-size:14px;margin:16px 0 6px;color:var(--mute)}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monospace,Consolas,monospace}
+.body{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:10px}
+details{border:1px solid var(--line);border-radius:6px;margin:6px 0}summary{cursor:pointer;padding:6px 10px;overflow-wrap:anywhere}
+.l{padding:0 10px;min-height:1.45em}.a{background:var(--add)}.d{background:var(--del)}
+label{display:block;padding:3px 6px;border-radius:5px;cursor:pointer}label:hover{background:var(--bg)}
+label small{display:block;color:var(--mute);margin-left:22px;line-height:1.35}
+button{font:inherit;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:var(--card)}select,textarea{font:inherit;width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px}
+.prior{border-left:3px solid var(--acc);padding:4px 10px;margin:8px 0}#msg{color:var(--mute)}
+@media(max-width:900px){main{grid-template-columns:1fr}aside{position:static;max-height:none}}
+</style></head><body>
+<header><b id="who"></b><span id="prog"></span><button id="prev">Previous</button><button id="next">Next</button>
+<button id="todo">Next unlabelled</button><button id="imp">Load CSV</button><button id="exp" class="p">Save CSV</button><input id="file" type="file" accept=".csv" hidden></header>
+<main><section><h1 id="title"></h1><div id="prior"></div><h2>Changed files</h2><div id="files"></div><h2>Description</h2><div class="body"><pre id="body"></pre></div></section>
+<aside><h2 style="margin-top:0">Main type</h2><div id="types"></div>
+<h2>Second type, only if equally defensible</h2><select id="second"></select>
+<h2>Other answers</h2>
+<label><input type="checkbox" id="mixed"> Contains unrelated changes</label>
+<label><input type="checkbox" id="unsure"> I am not confident</label>
+<label><input type="checkbox" id="guess"> I could tell whether a tool or a person wrote it</label>
+<h2>Note</h2><textarea id="note" rows="3"></textarea><p id="msg" role="status"></p></aside></main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i),KEY='prlabel:'+D.sheet;
+let S={},i=0,t0=Date.now(),storageOK=true;
+try{S=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){storageOK=false}
+const COLS=['id','type','second','mixed','unsure','guessed_author','note','seconds'];
+$('who').textContent=D.heading;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+Object.entries(D.types).forEach(([k,v])=>{const l=el('label'),r=el('input');r.type='radio';r.name='type';r.value=k;l.append(r,' '+k,el('small','',v));$('types').append(l)});
+$('second').append(new Option('none',''));Object.keys(D.types).filter(k=>k!=='unclear').forEach(k=>$('second').append(new Option(k,k)));
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOK=false}
+ $('msg').textContent=storageOK?'Kept in this browser. Save the CSV at the end of each session.':'This browser cannot keep your answers. Save the CSV before closing.'}
+const n=()=>D.items.filter(x=>S[x.id]&&S[x.id].type).length;
+function progress(){$('prog').textContent=`Item ${i+1} of ${D.items.length}, ${n()} labelled`}
+function store(){const it=D.items[i],r=document.querySelector('input[name=type]:checked'),old=S[it.id]||{};
+ const s=Math.min((Date.now()-t0)/1000,900);t0=Date.now();
+ S[it.id]={type:r?r.value:'',second:$('second').value,mixed:$('mixed').checked,unsure:$('unsure').checked,guessed_author:$('guess').checked,note:$('note').value,seconds:Math.round((old.seconds||0)+s)};
+ persist();progress()}
+function show(k){i=Math.max(0,Math.min(D.items.length-1,k));const it=D.items[i],s=S[it.id]||{};
+ $('title').textContent=it.title||'(no title)';$('body').textContent=it.body||'(empty)';$('files').replaceChildren();$('prior').replaceChildren();
+ (it.prior||[]).forEach(p=>$('prior').append(el('div','prior',p)));
+ it.files.forEach((f,j)=>{const d=el('details');d.open=j<6;d.append(el('summary','',`${f.filename}  (${f.status}, +${f.additions} -${f.deletions})`));
+  const p=el('pre');(f.patch||'(no text diff available)').split('\n').forEach(x=>p.append(el('div','l '+(x[0]==='+'?'a':x[0]==='-'?'d':''),x)));d.append(p);$('files').append(d)});
+ if(it.cut)$('files').append(el('p','',it.cut));
+ document.querySelectorAll('input[name=type]').forEach(r=>r.checked=r.value===s.type);
+ $('second').value=s.second||'';$('mixed').checked=!!s.mixed;$('unsure').checked=!!s.unsure;$('guess').checked=!!s.guessed_author;$('note').value=s.note||'';
+ progress();t0=Date.now();scrollTo(0,0)}
+const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+$('exp').onclick=()=>{const rows=[COLS.join(',')];D.items.forEach(x=>{const s=S[x.id];if(s&&s.type)rows.push(COLS.map(c=>q(c==='id'?x.id:s[c])).join(','))});
+ const a=el('a');a.href=URL.createObjectURL(new Blob([rows.join('\r\n')],{type:'text/csv'}));a.download=D.sheet+'.csv';a.click()};
+function csv(t){const R=[];let r=[],c='',Q=false;for(let k=0;k<t.length;k++){const h=t[k];if(Q){if(h==='"'){if(t[k+1]==='"'){c+='"';k++}else Q=false}else c+=h}
+ else if(h==='"')Q=true;else if(h===','){r.push(c);c=''}else if(h==='\n'){r.push(c.replace(/\r$/,''));R.push(r);r=[];c=''}else c+=h}if(c||r.length){r.push(c);R.push(r)}return R}
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const [h,...R]=csv(await f.text()),ids=new Set(D.items.map(x=>x.id));let m=0;
+ if(h[0]==='id')R.forEach(r=>{if(!ids.has(r[0]))return;const o={};h.forEach((c,k)=>{if(k)o[c]=r[k]});['mixed','unsure','guessed_author'].forEach(c=>o[c]=o[c]==='true');o.seconds=+o.seconds||0;S[r[0]]=o;m++});
+ persist();show(i);$('msg').textContent=`Loaded ${m} answers.`;e.target.value=''};
+$('prev').onclick=()=>{store();show(i-1)};$('next').onclick=()=>{store();show(i+1)};
+$('todo').onclick=()=>{store();const N=D.items.length;for(let k=1;k<=N;k++){const j=(i+k)%N,s=S[D.items[j].id];if(!s||!s.type)return show(j)}$('msg').textContent='Everything is labelled. Save the CSV.'};
+document.querySelector('aside').addEventListener('change',store);show(0);persist();
+</script></body></html>
